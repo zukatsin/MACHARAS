@@ -6,6 +6,7 @@ export const authAPI = {
   logout: () => axios.post('/api/logout/'),
   register: (userData) => axios.post('/api/register/', userData),
   requestPasswordReset: (email) => axios.post('/api/password-reset/', { email }),
+  requestPasswordResetByUsername: (username) => axios.post('/api/password-reset/by-username/', { username }),
   resetPassword: ({ email, token, password, confirmPassword }) => axios.post('/api/password-reset/confirm/', { 
     email, 
     token, 

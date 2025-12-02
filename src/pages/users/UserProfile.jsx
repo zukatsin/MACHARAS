@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { updateProfile, changePassword } from '../../store/slices/usersSlice';
 import { updateUser, getCurrentUser } from '../../store/slices/authSlice';
-import { usersAPI } from '../../services/api';
+import { usersAPI, authAPI } from '../../services/api';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { useLanguage } from '../../contexts/LanguageContext';
 
@@ -26,6 +26,7 @@ const UserProfile = () => {
   const [avatar, setAvatar] = useState(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
   const [errors, setErrors] = useState({});
   const [success, setSuccess] = useState('');
 
@@ -153,6 +154,27 @@ const UserProfile = () => {
       setErrors({ general: error.message || 'პაროლის შეცვლა ვერ მოხერხდა' });
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Send password reset email to profile email
+  const handleSendPasswordReset = async () => {
+    if (!profileData.email) {
+      setErrors({ general: 'ელ. ფოსტა არ არის მითითებული პროფილში' });
+      return;
+    }
+
+    setResetLoading(true);
+    setErrors({});
+    setSuccess('');
+
+    try {
+      await authAPI.requestPasswordReset(profileData.email);
+      setSuccess(`პაროლის აღდგენის ბმული გაიგზავნა მისამართზე: ${profileData.email}`);
+    } catch (error) {
+      setErrors({ general: error.response?.data?.message || 'პაროლის აღდგენის მოთხოვნა ვერ მოხერხდა' });
+    } finally {
+      setResetLoading(false);
     }
   };
 
@@ -323,71 +345,125 @@ const UserProfile = () => {
 
       {/* Password Tab */}
       {activeTab === 'password' && (
-        <form onSubmit={handlePasswordSubmit} className="card space-y-6">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              {t('profile.currentPassword')} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="password"
-              name="current_password"
-              value={passwordData.current_password}
-              onChange={handlePasswordChange}
-              className={`input-field ${errors.current_password ? 'border-red-500' : ''}`}
-            />
-            {errors.current_password && (
-              <p className="mt-1 text-sm text-red-600">{errors.current_password}</p>
-            )}
+        <div className="space-y-6">
+          {/* Password Reset via Email */}
+          <div className="card">
+            <div className="flex items-start space-x-4">
+              <div className="flex-shrink-0">
+                <div className="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center">
+                  <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                  </svg>
+                </div>
+              </div>
+              <div className="flex-1">
+                <h3 className="text-lg font-semibold text-gray-900 mb-1">
+                  პაროლის აღდგენა ელ. ფოსტით
+                </h3>
+                <p className="text-sm text-gray-600 mb-4">
+                  დააჭირეთ ღილაკს და პაროლის აღდგენის ბმული გაიგზავნება თქვენს ელ. ფოსტაზე: <strong className="text-gray-900">{profileData.email || 'არ არის მითითებული'}</strong>
+                </p>
+                <button
+                  type="button"
+                  onClick={handleSendPasswordReset}
+                  disabled={resetLoading || !profileData.email}
+                  className="inline-flex items-center px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                >
+                  {resetLoading ? (
+                    <>
+                      <LoadingSpinner size="small" />
+                      <span className="ml-2">იგზავნება...</span>
+                    </>
+                  ) : (
+                    <>
+                      <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+                      </svg>
+                      გაგზავნე აღდგენის ბმული
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              {t('profile.newPassword')} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="password"
-              name="new_password"
-              value={passwordData.new_password}
-              onChange={handlePasswordChange}
-              className={`input-field ${errors.new_password ? 'border-red-500' : ''}`}
-            />
-            {errors.new_password && (
-              <p className="mt-1 text-sm text-red-600">{errors.new_password}</p>
-            )}
-            <p className="mt-2 text-xs text-gray-500">
-              {t('profile.passwordRequirements')}
-            </p>
+          {/* Divider */}
+          <div className="relative">
+            <div className="absolute inset-0 flex items-center">
+              <div className="w-full border-t border-gray-300"></div>
+            </div>
+            <div className="relative flex justify-center text-sm">
+              <span className="px-4 bg-gray-50 text-gray-500">ან შეცვალეთ პაროლი ხელით</span>
+            </div>
           </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              {t('profile.confirmNewPassword')} <span className="text-red-500">*</span>
-            </label>
-            <input
-              type="password"
-              name="confirm_password"
-              value={passwordData.confirm_password}
-              onChange={handlePasswordChange}
-              className={`input-field ${errors.confirm_password ? 'border-red-500' : ''}`}
-            />
-            {errors.confirm_password && (
-              <p className="mt-1 text-sm text-red-600">{errors.confirm_password}</p>
-            )}
-          </div>
-
-          <div className="flex items-center justify-end space-x-4 pt-6 border-t border-gray-200">
-            <button type="submit" disabled={loading} className="btn-primary">
-              {loading ? (
-                <>
-                  <LoadingSpinner size="small" />
-                  <span className="ml-2">შენახვა...</span>
-                </>
-              ) : (
-                t('profile.changePassword')
+          {/* Manual Password Change Form */}
+          <form onSubmit={handlePasswordSubmit} className="card space-y-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                {t('profile.currentPassword')} <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="password"
+                name="current_password"
+                value={passwordData.current_password}
+                onChange={handlePasswordChange}
+                className={`input-field ${errors.current_password ? 'border-red-500' : ''}`}
+              />
+              {errors.current_password && (
+                <p className="mt-1 text-sm text-red-600">{errors.current_password}</p>
               )}
-            </button>
-          </div>
-        </form>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                {t('profile.newPassword')} <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="password"
+                name="new_password"
+                value={passwordData.new_password}
+                onChange={handlePasswordChange}
+                className={`input-field ${errors.new_password ? 'border-red-500' : ''}`}
+              />
+              {errors.new_password && (
+                <p className="mt-1 text-sm text-red-600">{errors.new_password}</p>
+              )}
+              <p className="mt-2 text-xs text-gray-500">
+                {t('profile.passwordRequirements')}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">
+                {t('profile.confirmNewPassword')} <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="password"
+                name="confirm_password"
+                value={passwordData.confirm_password}
+                onChange={handlePasswordChange}
+                className={`input-field ${errors.confirm_password ? 'border-red-500' : ''}`}
+              />
+              {errors.confirm_password && (
+                <p className="mt-1 text-sm text-red-600">{errors.confirm_password}</p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-end space-x-4 pt-6 border-t border-gray-200">
+              <button type="submit" disabled={loading} className="btn-primary">
+                {loading ? (
+                  <>
+                    <LoadingSpinner size="small" />
+                    <span className="ml-2">შენახვა...</span>
+                  </>
+                ) : (
+                  t('profile.changePassword')
+                )}
+              </button>
+            </div>
+          </form>
+        </div>
       )}
 
       {/* Account Info */}

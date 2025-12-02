@@ -1,18 +1,37 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { requestPasswordReset, clearError } from '../../store/slices/authSlice';
+import { clearError } from '../../store/slices/authSlice';
+import { authAPI } from '../../services/api';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import { useLanguage } from '../../contexts/LanguageContext';
 
 const PasswordReset = () => {
   const { t } = useLanguage();
-  const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [success, setSuccess] = useState(false);
   const [resetData, setResetData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const dispatch = useDispatch();
-  const { loading, error } = useSelector((state) => state.auth);
+
+  // Mask email: j**n@gmail.com → first char + *** + last char before @ + @domain
+  const maskEmail = (email) => {
+    if (!email) return '';
+    const [localPart, domain] = email.split('@');
+    if (!localPart || !domain) return email;
+    
+    if (localPart.length <= 2) {
+      return `${localPart[0]}*@${domain}`;
+    }
+    
+    const firstChar = localPart[0];
+    const lastChar = localPart[localPart.length - 1];
+    const middleStars = '*'.repeat(Math.min(localPart.length - 2, 5));
+    
+    return `${firstChar}${middleStars}${lastChar}@${domain}`;
+  };
 
   useEffect(() => {
     return () => {
@@ -22,13 +41,19 @@ const PasswordReset = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoading(true);
+    setError('');
 
     try {
-      const result = await dispatch(requestPasswordReset(email)).unwrap();
-      setResetData(result);
+      // Call backend with username instead of email
+      const response = await authAPI.requestPasswordResetByUsername(username);
+      setResetData(response.data);
       setSuccess(true);
     } catch (err) {
       console.error('Password reset request failed:', err);
+      setError(err.response?.data?.error || 'მომხმარებელი ვერ მოიძებნა');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -53,9 +78,9 @@ const PasswordReset = () => {
                 />
               </svg>
             </div>
-            <h2 className="text-3xl font-bold text-gray-900">{t('passwordReset.title')}</h2>
+            <h2 className="text-3xl font-bold text-gray-900">პაროლის აღდგენა</h2>
             <p className="mt-2 text-gray-600">
-              {t('passwordReset.description')}
+              შეიყვანეთ თქვენი მომხმარებლის სახელი და პაროლის აღდგენის ბმული გაიგზავნება თქვენს ელ. ფოსტაზე
             </p>
           </div>
 
@@ -77,31 +102,12 @@ const PasswordReset = () => {
                   <div>
                     <p className="font-medium">წარმატებით გაიგზავნა!</p>
                     <p className="text-sm mt-1">
-                      {resetData?.message || 'პაროლის აღდგენის ინსტრუქციები გაიგზავნა.'}
+                      პაროლის აღდგენის ბმული გაიგზავნა მისამართზე: <strong>{maskEmail(resetData?.email)}</strong>
                     </p>
                   </div>
                 </div>
               </div>
 
-              {/* Show reset link if available (development mode) */}
-              {resetData?.reset_url && (
-                <div className="bg-blue-50 border border-blue-200 p-4 rounded-lg">
-                  <p className="text-sm font-medium text-blue-900 mb-2">🔧 Development Mode - Reset Link:</p>
-                  <a 
-                    href={resetData.reset_url} 
-                    className="text-xs text-blue-600 hover:text-blue-800 break-all underline"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {resetData.reset_url}
-                  </a>
-                  {resetData.token && (
-                    <div className="mt-3 pt-3 border-t border-blue-200">
-                      <p className="text-xs text-blue-700">Token: <code className="bg-blue-100 px-2 py-1 rounded">{resetData.token}</code></p>
-                    </div>
-                  )}
-                </div>
-              )}
 
               <div className="text-center">
                 <Link to="/login" className="text-sm font-medium text-primary-600 hover:text-primary-700">
@@ -119,29 +125,29 @@ const PasswordReset = () => {
 
               <form onSubmit={handleSubmit} className="space-y-6">
                 <div>
-                  <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">
-                    ელ. ფოსტა
+                  <label htmlFor="username" className="block text-sm font-medium text-gray-700 mb-2">
+                    მომხმარებლის სახელი (Username)
                   </label>
                   <input
-                    type="email"
-                    id="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    type="text"
+                    id="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
                     required
                     className="input-field"
-                    placeholder="example@company.com"
+                    placeholder="შეიყვანეთ თქვენი username"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  disabled={loading}
+                  disabled={loading || !username.trim()}
                   className="w-full btn-primary flex items-center justify-center py-3"
                 >
                   {loading ? (
                     <>
                       <LoadingSpinner size="small" />
-                      <span className="ml-2">გაგზავნა...</span>
+                      <span className="ml-2">მოძებნა...</span>
                     </>
                   ) : (
                     'აღდგენის ბმულის გაგზავნა'
